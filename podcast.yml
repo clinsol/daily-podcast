@@ -1,0 +1,105 @@
+name: Daily Podcast Pipeline
+
+on:
+  repository_dispatch:
+    types: [new-podcast-episode]
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed to commit RSS feed and MP3 back to repo
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install google-api-python-client google-auth google-auth-httplib2
+
+      - name: Download audio from Google Drive
+        env:
+          FILE_ID: ${{ github.event.client_payload.file_id }}
+          EPISODE_DATE: ${{ github.event.client_payload.date }}
+        run: |
+          # Direct download URL for public Drive files
+          curl -L "https://drive.google.com/uc?export=download&id=${FILE_ID}&confirm=t" \
+            -o podcast.wav
+          echo "Downloaded podcast.wav: $(du -sh podcast.wav | cut -f1)"
+
+      - name: Convert WAV to MP3 (for Spotify RSS)
+        env:
+          EPISODE_DATE: ${{ github.event.client_payload.date }}
+        run: |
+          ffmpeg -i podcast.wav -codec:a libmp3lame -qscale:a 2 \
+            "episodes/${EPISODE_DATE}.mp3" -y
+          echo "MP3 size: $(du -sh episodes/${EPISODE_DATE}.mp3 | cut -f1)"
+
+      - name: Create waveform video
+        env:
+          EPISODE_DATE: ${{ github.event.client_payload.date }}
+        run: |
+          FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          FONT_REG="/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+          ffmpeg -i podcast.wav \
+            -filter_complex \
+            "color=c=#0E1620:s=1280x720:r=25[bg];
+             [0:a]showwaves=s=1280x260:mode=cline:rate=25:colors=#5AA0B0|#F0A93D[wave];
+             [bg][wave]overlay=0:360,
+             drawtext=fontfile=${FONT}:
+               text='AI ● Finance ● Geopolitics':
+               fontcolor=#EDF1F4:fontsize=46:x=(w-text_w)/2:y=120,
+             drawtext=fontfile=${FONT}:
+               text='Daily Podcast':
+               fontcolor=#5AA0B0:fontsize=28:x=(w-text_w)/2:y=180,
+             drawtext=fontfile=${FONT_REG}:
+               text='${EPISODE_DATE}':
+               fontcolor=#647483:fontsize=22:x=(w-text_w)/2:y=222,
+             drawtext=fontfile=${FONT_REG}:
+               text='Hinglish ● Two Hosts ● Every Morning':
+               fontcolor=#9FB0BD:fontsize=18:x=(w-text_w)/2:y=260[v]" \
+            -map "[v]" -map 0:a \
+            -c:v libx264 -preset fast -crf 22 \
+            -c:a aac -b:a 128k \
+            -shortest podcast-video.mp4 -y
+
+          echo "Video size: $(du -sh podcast-video.mp4 | cut -f1)"
+
+      - name: Upload video to YouTube
+        env:
+          YOUTUBE_CLIENT_ID:     ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          EPISODE_DATE:          ${{ github.event.client_payload.date }}
+          EPISODE_SCRIPT:        ${{ github.event.client_payload.script_preview }}
+        run: python scripts/upload_youtube.py
+
+      - name: Update Spotify RSS feed
+        env:
+          EPISODE_DATE:  ${{ github.event.client_payload.date }}
+          GITHUB_REPO:   ${{ github.repository }}
+          GITHUB_ACTOR:  ${{ github.actor }}
+        run: python scripts/update_rss.py
+
+      - name: Commit MP3 and RSS feed back to repo
+        env:
+          EPISODE_DATE: ${{ github.event.client_payload.date }}
+        run: |
+          git config user.name  "podcast-bot"
+          git config user.email "podcast-bot@noreply.github.com"
+          git add "episodes/${EPISODE_DATE}.mp3" podcast-feed.xml
+          git commit -m "Episode ${EPISODE_DATE}" || echo "Nothing to commit"
+          git push

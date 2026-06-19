@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/">
+
+  <channel>
+    <title>Daily AI, Finance &amp; Geopolitics Podcast</title>
+    <description>
+      A fresh conversational Hinglish podcast every morning covering AI developments,
+      global finance and markets, geopolitics, and whatever else is trending.
+      Two hosts. Genuine banter. No news-reading. Fully AI-generated and automated.
+    </description>
+    <link>https://YOUR-USERNAME.github.io/YOUR-REPO</link>
+    <language>en-IN</language>
+    <copyright>Your Name 2026</copyright>
+    <lastBuildDate>Fri, 19 Jun 2026 09:00:00 +0530</lastBuildDate>
+
+    <itunes:author>Your Name</itunes:author>
+    <itunes:summary>AI, finance, geopolitics and trending topics in conversational Hinglish, every morning.</itunes:summary>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:category text="Technology"/>
+    <itunes:category text="News">
+      <itunes:category text="Daily News"/>
+    </itunes:category>
+    <itunes:image href="https://YOUR-USERNAME.github.io/YOUR-REPO/cover.jpg"/>
+
+    <!-- EPISODES_START -->
+
+  </channel>
+</rss>
